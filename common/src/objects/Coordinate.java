@@ -24,6 +24,10 @@ public class Coordinate {
         this.z = z;
     }
 
+    public int dist(Coordinate other){
+        return ((x - other.x) * (x - other.x)) + ((y - other.y) * (y - other.y));
+    }
+
     public void set(int x, int y) {
         this.x = x;
         this.y = y;
