@@ -2,15 +2,20 @@
 # ./aoc <year> <day> [1|2] [--golf]   run one day (both parts unless one is given)
 # ./aoc <year> all [--golf]           run every day of a year that has a solution and input
 # ./aoc new <year> <day>              create a day from the template (and the year, if new)
+# ./aoc ship [year] <day> [path ...]  commit the day and its tiles, then push to main
 #
 # Only the day's file and what it references get compiled (javac -sourcepath), so
 # unfinished days elsewhere in the repo never block a run. Code shared by every year
 # (src.meta, src.objects) lives in common/. Inputs live in <year>/data/dayNN.txt,
 # which is gitignored.
+#
+# ship commits the day's file, any changes under common/ and any extra paths you give
+# as "Day N", lets the tiles hook run, commits README.md and .aoc_tiles/ as "tiles",
+# and pushes. The year defaults to this year. Other changes are left uncommitted.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd)
 
-usage() { sed -n '2,4p' "$0" | sed 's/^# //'; exit 1; }
+usage() { sed -n '2,5p' "$0" | sed 's/^# //'; exit 1; }
 
 find_day_file() { # <year> <day> <golf 0|1>
   local suffix=""
@@ -81,7 +86,82 @@ EOF
   echo "created ${file#"$ROOT"/} (paste your input into $y/data/day$dd.txt)"
 }
 
+ship_day() { # <year> <day> [extra path ...]
+  local y=$1 n=$((10#$2)) file tmp start
+  shift 2
+  cd "$ROOT"
+  [ "$(git branch --show-current)" = main ] || { echo "ship: check out main first" >&2; exit 1; }
+  file=$(find_day_file "$y" "$n" 0)
+  [ -n "$file" ] || { echo "$y day $n: no solution file" >&2; exit 1; }
+  local paths=("${file#"$ROOT"/}" common "$@")
+  local tiles=(README.md .aoc_tiles)
+
+  # Catch up with GitHub before committing. Only a fast-forward: rebasing would replay
+  # commits, and the tiles hook rewrites README.md after each one, which breaks the rebase.
+  git fetch -q origin
+  if ! git merge-base --is-ancestor origin/main HEAD; then
+    if ! git merge-base --is-ancestor HEAD origin/main; then
+      echo "ship: you and GitHub both have commits the other doesn't. Rebase with the hooks off," >&2
+      echo "then ship again:  git -c core.hooksPath=/dev/null pull --rebase --autostash" >&2
+      exit 1
+    fi
+    git merge -q --ff-only origin/main || {
+      echo "ship: couldn't catch up with GitHub's main (see above). README.md and .aoc_tiles/ are" >&2
+      echo "rebuilt by the tiles hook, so it's safe to discard your changes to them:" >&2
+      echo "  git checkout -- README.md .aoc_tiles && git clean -fdq .aoc_tiles" >&2
+      exit 1
+    }
+  fi
+
+  # Compile the year the way CI does, so a broken build never reaches main.
+  tmp=$(mktemp -d)
+  find "$y" common -name '*.java' -not -path '*/tests/*' > "$tmp/sources.txt"
+  if ! javac -nowarn -XDsuppressNotes -encoding UTF-8 -d "$tmp/out" "@$tmp/sources.txt"; then
+    rm -rf "$tmp"
+    echo "ship: $y doesn't compile, nothing committed" >&2
+    exit 1
+  fi
+  rm -rf "$tmp"
+
+  git add -- "${paths[@]}"
+  if git diff --cached --quiet -- "${paths[@]}"; then
+    echo "ship: no changes to ${paths[0]}, common/ or the paths given" >&2
+    exit 1
+  fi
+  start=$(git rev-parse HEAD)
+  # The tiles hook runs after each commit (its DEBUG lines are dropped). pre-commit sets
+  # unstaged changes aside while it runs, and if leftover hook output in README.md is among
+  # them, it throws the new README away. Staging README.md and .aoc_tiles/ first prevents
+  # that; the Day commit still takes only its own paths.
+  git add -- "${tiles[@]}"
+  git commit -q -m "Day $n" -- "${paths[@]}" 2>&1 | { grep -v '| DEBUG ' || true; }
+  git add -- "${tiles[@]}"
+  if ! git diff --cached --quiet -- "${tiles[@]}"; then
+    git commit -q -m tiles -- "${tiles[@]}" 2>&1 | { grep -v '| DEBUG ' || true; }
+  fi
+  git push -q origin main
+  echo "pushed to main:"
+  git log --format='  %h %s' "$start..HEAD"
+  if [ -n "$(git status --porcelain)" ]; then
+    echo "left uncommitted:"
+    git status --short | sed 's/^/  /'
+  fi
+}
+
 [ $# -ge 1 ] || usage
+if [ "$1" = ship ]; then
+  shift
+  [ $# -ge 1 ] || usage
+  if [ $# -ge 2 ] && [[ $1 =~ ^20[0-9][0-9]$ ]]; then
+    year=$1
+    shift
+  else
+    year=$(date +%Y)
+  fi
+  [[ $1 =~ ^[0-9]+$ ]] || usage
+  ship_day "$year" "$@"
+  exit
+fi
 if [ "$1" = new ]; then
   [ $# -eq 3 ] || usage
   new_day "$2" "$3"
