@@ -9,10 +9,10 @@ I write up my solves on [Substack](https://abnew123.substack.com/) and
 
 <!-- AOC TILES BEGIN -->
 <h1 align="center">
-  Advent of Code - 222/562 ⭐
+  Advent of Code - 224/564 ⭐
 </h1>
 <h1 align="center">
-  2026 - 12 ⭐ - Java
+  2026 - 14 ⭐ - Java
 </h1>
 <a href="2026/src/solutions/Day01.java">
   <img src=".aoc_tiles/tiles/2026/01.png" width="203px">
@@ -31,6 +31,9 @@ I write up my solves on [Substack](https://abnew123.substack.com/) and
 </a>
 <a href="2026/src/solutions/Day06.java">
   <img src=".aoc_tiles/tiles/2026/06.png" width="203px">
+</a>
+<a href="2026/src/solutions/Day07.java">
+  <img src=".aoc_tiles/tiles/2026/07.png" width="203px">
 </a>
 <h1 align="center">
   2025 - 24 ⭐ - Java
